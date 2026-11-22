@@ -446,7 +446,11 @@ class WebAppActivity : Activity() {
             .setTitle(site.name)
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> webView.reload()
+                    0 -> {
+                        forceIconRefresh = true
+                        iconLookupDone = false
+                        webView.reload()
+                    }
                     1 -> webView.loadUrl(site.url)
                     2 -> SiteEditor.show(this, site) { saved ->
                         val urlChanged = saved.url != site.url
@@ -597,7 +601,11 @@ class WebAppActivity : Activity() {
     /** Finds the largest icon the site declares (link tags and web app manifest) and caches it. */
     private fun lookupIcon(view: WebView) {
         val existing = SiteIcons.load(this, site.id)
-        if (existing != null && existing.width >= 192) return
+        // A good cached icon is only re-checked once a week, or when the user reloads from the menu.
+        if (!forceIconRefresh && existing != null && existing.width >= 192 &&
+            SiteIcons.isFresh(this, site.id, ICON_MAX_AGE_MS)
+        ) return
+        forceIconRefresh = false
         val ua = view.settings.userAgentString
         view.evaluateJavascript(ICON_FINDER_JS) { result ->
             val json = try { JSONObject(JSONArray("[$result]").getString(0)) } catch (e: Exception) { return@evaluateJavascript }
@@ -610,7 +618,7 @@ class WebAppActivity : Activity() {
                 json.optString("manifest").takeIf { it.isNotEmpty() }?.let { candidates += manifestIcons(it, ua) }
                 for ((href, _) in candidates.sortedByDescending { it.second }) {
                     val bmp = SiteIcons.download(href, ua, CookieManager.getInstance().getCookie(href)) ?: continue
-                    if (SiteIcons.saveIfBetter(this, siteId, bmp)) main.post { iconChanged() }
+                    if (SiteIcons.saveRefreshed(this, siteId, bmp)) main.post { iconChanged() }
                     break
                 }
             }
@@ -641,7 +649,10 @@ class WebAppActivity : Activity() {
         Shortcuts.updatePinned(this, site)
     }
 
+    private var forceIconRefresh = false
+
     companion object {
+        private const val ICON_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
         private const val REQ_FILE = 1
         private const val REQ_PERMISSION = 2
 
