@@ -199,6 +199,8 @@ class WebAppActivity : Activity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configure(wv: WebView) {
+        // No Android 12+ stretch/rubber-band at the page edges, whatever the site's CSS says.
+        wv.overScrollMode = View.OVER_SCROLL_NEVER
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true

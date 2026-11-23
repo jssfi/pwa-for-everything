@@ -4,5 +4,5 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.2.21" apply false
 }
 
-extra["appVersionCode"] = 3
-extra["appVersionName"] = "1.2"
+extra["appVersionCode"] = 4
+extra["appVersionName"] = "1.3"
