@@ -58,6 +58,7 @@ object SiteApkBuilder {
                     val name = entry.name
                     if (name.startsWith("META-INF/") && isSignatureFile(name)) continue
                     val data = when (name) {
+                        // Prefix match: libraries add entries like "<package>.androidx-startup" that must follow the package.
                         "AndroidManifest.xml" -> BinaryXmlStrings.replace(
                             zip.getInputStream(entry).use { it.readBytes() },
                             mapOf(PACKAGE_PLACEHOLDER to packageName(site), LABEL_PLACEHOLDER to label),
@@ -140,7 +141,9 @@ object SiteApkBuilder {
 }
 
 /**
- * Replaces strings in the string pool of a compiled (binary) Android XML file, in place.
+ * Replaces strings in the string pool of a compiled (binary) Android XML file, in place. A string that
+ * starts with a placeholder has that prefix replaced, so derived names (provider authorities, permissions
+ * named after the package) are patched too.
  * Each replacement must fit in the space of the string it replaces, so the file layout and every
  * offset stay the same; leftover bytes after the new terminator are never read.
  */
@@ -162,9 +165,10 @@ object BinaryXmlStrings {
         for (i in 0 until count) {
             val at = stringsStart + b.getInt(pool + headerSize + i * 4)
             val old = if (utf8) readUtf8(b, at) else readUtf16(b, at)
-            val new = replacements[old] ?: continue
+            val key = replacements.keys.firstOrNull { old.startsWith(it) } ?: continue
+            val new = replacements.getValue(key) + old.substring(key.length)
             if (utf8) writeUtf8(b, at, old, new) else writeUtf16(b, at, old, new)
-            done += old
+            done += key
         }
         check(done == replacements.keys) { "placeholders not found: ${replacements.keys - done}" }
         return out

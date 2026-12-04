@@ -56,5 +56,12 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="@string/opt_external" />
+
+        <Switch
+            android:id="@+id/notifications"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/opt_notifications" />
     </LinearLayout>
 </ScrollView>

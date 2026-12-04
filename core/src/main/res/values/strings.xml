@@ -10,6 +10,7 @@
     <string name="opt_keep_screen_on">Keep screen on</string>
     <string name="opt_desktop">Desktop mode</string>
     <string name="opt_external">Open other websites in the browser</string>
+    <string name="opt_notifications">Notifications from the site</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>

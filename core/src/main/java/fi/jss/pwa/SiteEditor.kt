@@ -23,6 +23,7 @@ object SiteEditor {
         val keepOn = view.findViewById<Switch>(R.id.keep_screen_on)
         val desktop = view.findViewById<Switch>(R.id.desktop)
         val external = view.findViewById<Switch>(R.id.external)
+        val notifications = view.findViewById<Switch>(R.id.notifications)
 
         val base = existing ?: Site(name = "", url = "")
         url.setText(existing?.url ?: prefillUrl.orEmpty())
@@ -31,6 +32,7 @@ object SiteEditor {
         keepOn.isChecked = base.keepScreenOn
         desktop.isChecked = base.desktopMode
         external.isChecked = base.openExternalInBrowser
+        notifications.isChecked = base.notifications
 
         val dialog = AlertDialog.Builder(activity)
             .setTitle(if (existing == null) R.string.add_site else R.string.edit_site)
@@ -53,9 +55,11 @@ object SiteEditor {
                     keepScreenOn = keepOn.isChecked,
                     desktopMode = desktop.isChecked,
                     openExternalInBrowser = external.isChecked,
+                    notifications = notifications.isChecked,
                 )
                 SiteStore.save(activity, site)
                 Shortcuts.updatePinned(activity, site)
+                if (existing != null) SiteFeeds.settingsChanged(activity, site)
                 dialog.dismiss()
                 onSaved(site)
             }

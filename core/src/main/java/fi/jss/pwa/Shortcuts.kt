@@ -11,6 +11,16 @@ object Shortcuts {
         Intent(Intent.ACTION_VIEW, site.launchUri, context, WebAppActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
 
+    /**
+     * Opens [site] at [url], for example from a notification: the site's own app inside a generated per-site
+     * app, otherwise the site's [WebAppActivity] task in the launcher app.
+     */
+    fun openIntent(context: Context, site: Site, url: String): Intent {
+        val intent = if (StandaloneSite.isStandalone(context)) Intent(context, WebAppActivity::class.java)
+        else launchIntent(context, site)
+        return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(WebAppActivity.EXTRA_URL, url)
+    }
+
     fun build(context: Context, site: Site): ShortcutInfo =
         ShortcutInfo.Builder(context, site.id)
             .setShortLabel(site.name)

@@ -24,6 +24,32 @@ The per-site apps are generated from a template APK (the `site` module) embedded
 - Site icons are fetched from the site automatically.
 - To add a site, use **Share → Add as app** in your browser, or tap **+** in the app.
 - On a site's first page, press Back to open a menu with Reload, Start page, Settings and Exit.
+- Sites can send notifications, even while the app is closed, through a notification feed (see below). Each site has a toggle for this in its settings.
+
+## Site notification feeds
+
+WebView has no Web Push, so a site can declare a JSON feed that the app polls in the background instead. This works for home screen shortcuts and for installed site apps.
+
+Put a link tag in the page. It can also be added later by JavaScript:
+
+```html
+<link rel="pwa-notification-feed" href="https://example.com/api/notifications?token=SECRET">
+```
+
+The URL must be on the site's own host or one of its subdomains. It may hold a per-user secret, which the app does not log. When the app first finds a feed, it asks for the notification permission once (on Android 13+), then polls the feed every 15 minutes while the device is online. If the link later disappears, for example on a logged-out page, the app keeps using the feed it already has. A different URL replaces it.
+
+Each poll is a `GET` with `Accept: application/json` and the site's WebView cookies. After the first poll, the app also sends `since=<cursor>`, added to the existing query string. The response looks like this:
+
+```json
+{
+  "cursor": "opaque string, sent back as ?since= next time",
+  "notifications": [
+    { "id": "unique id", "title": "...", "body": "...", "url": "https://example.com/page", "tag": "optional" }
+  ]
+}
+```
+
+The first poll (without `since`) should return only a cursor. Notifications are deduplicated by `id`, and a notification with the same `tag` as an earlier one replaces it. Tapping a notification opens `url` in the site's fullscreen app. If the feed returns HTTP 401, 403, 404 or 410, polling stops until the page shows a different feed URL. On other errors the app tries again at the next poll.
 
 ## Project layout
 

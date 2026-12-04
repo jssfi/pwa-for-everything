@@ -70,6 +70,7 @@ class WebAppActivity : Activity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPermission: ((Set<String>) -> Unit)? = null
     private var iconLookupDone = false
+    private val feedCheck = Runnable { checkFeed() }
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +97,10 @@ class WebAppActivity : Activity() {
         showSplash()
         setContentView(root)
 
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+        val requested = if (savedInstanceState == null) requestedUrl(intent) else null
+        if (requested != null) {
+            webView.loadUrl(requested)
+        } else if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl(site.url)
         }
 
@@ -104,6 +108,20 @@ class WebAppActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { handleBack() }
         }
     }
+
+    /** A notification was tapped while this site was already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::webView.isInitialized) requestedUrl(intent)?.let { webView.loadUrl(it) }
+    }
+
+    /** The page to open instead of the start page, such as a notification's URL. Only this site's own pages. */
+    private fun requestedUrl(intent: Intent): String? =
+        intent.getStringExtra(EXTRA_URL)?.takeIf {
+            val uri = Uri.parse(it)
+            uri.scheme?.lowercase() in setOf("http", "https") && isSameSite(uri)
+        }
 
     override fun onResume() {
         super.onResume()
@@ -269,6 +287,14 @@ class WebAppActivity : Activity() {
                 iconLookupDone = true
                 lookupIcon(view)
             }
+            if (view === webView) {
+                checkFeed()
+                scheduleFeedCheck(FEED_RECHECK_MS) // in case a single-page app adds the link after loading
+            }
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            if (view === webView) scheduleFeedCheck(FEED_RECHECK_MS)
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -283,6 +309,33 @@ class WebAppActivity : Activity() {
         val home = base(site.host)
         val host = base(uri.host ?: return false)
         return host == home || host.endsWith(".$home") || home.endsWith(".$host")
+    }
+
+    // ---------------------------------------------------------------- notification feed
+
+    private fun scheduleFeedCheck(delayMs: Long) {
+        main.removeCallbacks(feedCheck)
+        main.postDelayed(feedCheck, delayMs)
+    }
+
+    /**
+     * Looks for the site's <link rel="pwa-notification-feed"> (see [SiteFeeds]). A missing link, such as on
+     * a logged-out page, keeps the feed already registered; only a different URL replaces it.
+     */
+    private fun checkFeed() {
+        if (!site.notifications || !isSameSite(Uri.parse(webView.url ?: return))) return
+        webView.evaluateJavascript(FEED_FINDER_JS) { result ->
+            if (isFinishing || isDestroyed) return@evaluateJavascript
+            val href = try { JSONArray("[$result]").optString(0) } catch (e: Exception) { return@evaluateJavascript }
+            if (result == "null" || href.isEmpty()) return@evaluateJavascript
+            val feedUrl = SiteFeeds.accept(site, href) ?: return@evaluateJavascript
+            if (SiteFeeds.register(this, site, feedUrl) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+                SiteFeeds.shouldAskPermission(this)
+            ) {
+                requestAndroidPermissions(setOf(Manifest.permission.POST_NOTIFICATIONS)) {}
+            }
+        }
     }
 
     private fun openExternal(uri: Uri) {
@@ -654,6 +707,11 @@ class WebAppActivity : Activity() {
     private var forceIconRefresh = false
 
     companion object {
+        /** Intent extra: open this URL of the site instead of its start page. */
+        const val EXTRA_URL = "fi.jss.pwa.extra.URL"
+        private const val FEED_RECHECK_MS = 2000L
+        private const val FEED_FINDER_JS =
+            "(function(){var l=document.querySelector('link[rel=\"pwa-notification-feed\"]');return l?l.href:null})()"
         private const val ICON_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
         private const val REQ_FILE = 1
         private const val REQ_PERMISSION = 2

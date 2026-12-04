@@ -14,6 +14,8 @@ data class Site(
     val keepScreenOn: Boolean = false,
     val desktopMode: Boolean = false,
     val openExternalInBrowser: Boolean = false,
+    /** Show notifications from the site's notification feed (see [SiteFeeds]). */
+    val notifications: Boolean = true,
 ) {
     val host: String get() = Uri.parse(url).host.orEmpty()
 
@@ -28,6 +30,7 @@ data class Site(
         .put("keepScreenOn", keepScreenOn)
         .put("desktopMode", desktopMode)
         .put("openExternalInBrowser", openExternalInBrowser)
+        .put("notifications", notifications)
 
     companion object {
         fun fromJson(o: JSONObject) = Site(
@@ -38,6 +41,7 @@ data class Site(
             keepScreenOn = o.optBoolean("keepScreenOn", false),
             desktopMode = o.optBoolean("desktopMode", false),
             openExternalInBrowser = o.optBoolean("openExternalInBrowser", false),
+            notifications = o.optBoolean("notifications", true),
         )
 
         /** Adds https:// when the scheme is missing; returns null for anything that is not http(s). */
@@ -62,6 +66,9 @@ data class Site(
  */
 object StandaloneSite {
     private const val ASSET = "site.json"
+
+    /** True inside a generated per-site app, false in the launcher app. */
+    fun isStandalone(context: Context): Boolean = context.assets.list("")?.contains(ASSET) == true
 
     fun load(context: Context): Site? {
         val json = try {
@@ -102,6 +109,7 @@ object SiteStore {
     fun delete(context: Context, id: String) {
         write(context, all(context).filterNot { it.id == id })
         SiteIcons.delete(context, id)
+        SiteFeeds.forget(context, id)
     }
 
     private fun write(context: Context, list: List<Site>) {

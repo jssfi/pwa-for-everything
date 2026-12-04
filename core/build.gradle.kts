@@ -21,3 +21,8 @@ android {
         jvmToolchain(17)
     }
 }
+
+dependencies {
+    // Polls site notification feeds in the background (SiteFeeds).
+    implementation("androidx.work:work-runtime:2.10.1")
+}
