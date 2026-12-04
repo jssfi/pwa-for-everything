@@ -49,7 +49,7 @@ Each poll is a `GET` with `Accept: application/json` and the site's WebView cook
 }
 ```
 
-The first poll (without `since`) should return only a cursor. Notifications are deduplicated by `id`, and a notification with the same `tag` as an earlier one replaces it. Tapping a notification opens `url` in the site's fullscreen app. If the feed returns HTTP 401, 403, 404 or 410, polling stops until the page shows a different feed URL. On other errors the app tries again at the next poll.
+The `cursor` is optional. The first poll of a feed posts nothing: it only records the ids that already exist, so a backlog never floods the device. Notifications are deduplicated by `id`, and a notification with the same `tag` as an earlier one replaces it. Tapping a notification opens `url` in the site's fullscreen app. Responses over 1 MB are ignored. If the feed returns HTTP 401, 403, 404 or 410, polling stops until the page shows the feed link again (for example after logging back in) or shows a different URL. On other errors the app tries again at the next poll.
 
 ## Project layout
 

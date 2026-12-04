@@ -32,13 +32,15 @@ import java.util.concurrent.TimeUnit
  * token, so it is never logged.
  *
  * Response: {"cursor": "...", "notifications": [{"id", "title", "body", "url", "tag"?}]}. The cursor is
- * sent back as ?since= on the next poll; the first poll (no cursor) only fetches a cursor.
+ * sent back as ?since= on the next poll. The first poll of a feed only records which ids already exist, so
+ * a backlog is never posted; the cursor is optional, since ids are also deduplicated on the device.
  */
 object SiteFeeds {
     private const val PREFS = "feeds"
     private const val KEY_ASKED_PERMISSION = "askedPermission"
     private const val TIMEOUT_MS = 20_000
     private const val MAX_SEEN = 200
+    private const val MAX_BYTES = 1 shl 20
     /** The feed is gone or the token was revoked: stop until the site shows a different feed URL. */
     private val STOP_CODES = setOf(401, 403, 404, 410)
 
@@ -55,29 +57,43 @@ object SiteFeeds {
 
     /**
      * Called whenever the site's page shows a feed link. A new URL resets the feed and polls right away;
-     * the same URL only makes sure polling is still scheduled. Returns true when the URL is new.
+     * the same URL only makes sure polling is still scheduled. A feed that was stopped by an error status
+     * resumes when the page shows it again, since the page vouches for it (for example after logging back
+     * in). Returns true when the URL is new.
      */
     fun register(context: Context, site: Site, feedUrl: String): Boolean {
         val p = prefs(context)
         val id = site.id
         if (p.getString("$id.url", null) == feedUrl) {
-            if (!p.getBoolean("$id.stopped", false)) schedule(context, id, ExistingPeriodicWorkPolicy.KEEP)
+            if (p.getBoolean("$id.stopped", false)) {
+                p.edit().remove("$id.stopped").apply()
+                ensureChannel(context, site)
+                schedule(context, id, ExistingPeriodicWorkPolicy.UPDATE)
+                pollNow(context, id)
+            } else {
+                schedule(context, id, ExistingPeriodicWorkPolicy.KEEP)
+            }
             return false
         }
         p.edit()
             .putString("$id.url", feedUrl)
             .remove("$id.cursor")
             .remove("$id.seen")
+            .remove("$id.primed")
             .remove("$id.stopped")
             .apply()
         ensureChannel(context, site)
         schedule(context, id, ExistingPeriodicWorkPolicy.UPDATE)
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "feed-now-$id",
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<FeedWorker>().setInputData(input(id)).setConstraints(constraints()).build(),
-        )
+        pollNow(context, id)
         return true
+    }
+
+    private fun pollNow(context: Context, siteId: String) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "feed-now-$siteId",
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<FeedWorker>().setInputData(input(siteId)).setConstraints(constraints()).build(),
+        )
     }
 
     /** True the first time only, so the notification permission is asked for once and a denial is respected. */
@@ -160,7 +176,7 @@ object SiteFeeds {
                     return
                 }
                 if (code !in 200..299) return
-                JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                JSONObject(conn.inputStream.use { readCapped(it) } ?: return)
             } finally {
                 conn.disconnect()
             }
@@ -173,22 +189,37 @@ object SiteFeeds {
         val seen = p.getString("$siteId.seen", null)?.let { raw ->
             JSONArray(raw).let { arr -> (0 until arr.length()).map { arr.getString(it) } }
         }.orEmpty().toMutableList()
+        val primed = p.getBoolean("$siteId.primed", false)
         val items = json.optJSONArray("notifications") ?: JSONArray()
         for (i in 0 until items.length()) {
             val n = items.optJSONObject(i) ?: continue
             val id = n.optString("id")
             if (id.isEmpty() || id in seen) continue
             seen += id
-            // Without a cursor this is the first poll, which should carry no backlog; never flood the user with one.
-            if (cursor != null) {
+            // The first poll only learns the existing ids; never flood the user with a backlog.
+            if (primed) {
                 notify(context, site, id, n.optString("title"), n.optString("body"), n.optString("url"),
                     n.optString("tag").takeIf { it.isNotEmpty() })
             }
         }
         p.edit()
             .putString("$siteId.seen", JSONArray(seen.takeLast(MAX_SEEN)).toString())
+            .putBoolean("$siteId.primed", true)
             .apply { json.optString("cursor").takeIf { it.isNotEmpty() }?.let { putString("$siteId.cursor", it) } }
             .apply()
+    }
+
+    /** Reads the whole body as UTF-8, or returns null when it is larger than [MAX_BYTES]. */
+    private fun readCapped(input: java.io.InputStream): String? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            out.write(buf, 0, n)
+            if (out.size() > MAX_BYTES) return null
+        }
+        return out.toString("UTF-8")
     }
 
     private fun cookies(url: String): String? = try {
