@@ -20,6 +20,7 @@ The per-site apps are generated from a template APK (the `site` module) embedded
 - Each site gets its own entry in the app switcher. The status bar and navigation bar can be hidden per site.
 - Logins and redirects to other domains stay inside the app. OAuth popups, such as "Sign in with Google", open in an overlay.
 - File uploads and downloads both work, including `blob:` downloads such as Excalidraw's "Save to file".
+- Passkeys work on sites that list this app (see below).
 - Camera, microphone and location permissions are passed through to the site.
 - Site icons are fetched from the site automatically.
 - To add a site, use **Share → Add as app** in your browser, or tap **+** in the app.
@@ -50,6 +51,29 @@ Each poll is a `GET` with `Accept: application/json` and the site's WebView cook
 ```
 
 The `cursor` is optional. The first poll of a feed posts nothing: it only records the ids that already exist, so a backlog never floods the device. Notifications are deduplicated by `id`, and a notification with the same `tag` as an earlier one replaces it. Tapping a notification opens `url` in the site's fullscreen app. Responses over 1 MB are ignored. If the feed returns HTTP 401, 403, 404 or 410, polling stops until the page shows the feed link again (for example after logging back in) or shows a different URL. On other errors the app tries again at the next poll.
+
+## Passkeys
+
+A site can use passkeys (WebAuthn) in this app only if it lists the app in `https://<domain>/.well-known/assetlinks.json`. The domain is the passkey's RP ID.
+
+Long-press a site and choose **Passkeys** to see what to publish and whether the site already lists it. **Copy JSON** copies a complete `assetlinks.json`; if the site already has one, merge the entries into it. **Copy app line** copies the same values as `package=SHA-256,package=SHA-256`, for servers that take them as a setting.
+
+There are two entries per site:
+
+- Home screen shortcuts run in `fi.jss.pwa`, which has the same fingerprint on every device that uses the same release.
+- A site installed as its own app has its own package name, and is signed with a key created on that device. Each device needs its own entry.
+
+What the site's server must do:
+
+- Serve the file with HTTP 200, `Content-Type: application/json` and no redirect. Google caches it, so changes can take a while to apply.
+- Accept `android:apk-key-hash:<fingerprint as unpadded base64url>` as the `origin` in `clientDataJSON`. WebView does not send the site's `https://` origin here.
+
+Limits:
+
+- Passkeys need a recent Android System WebView, and Google Play services on Android 13 and older. Otherwise the page gets a normal WebAuthn error.
+- Passkey suggestions in a form's autofill (conditional mediation) don't work in WebView, so the site needs a sign-in button.
+- Site apps installed with version 1.4 or older need **Update installed app** first.
+- Reinstalling PWA for Everything creates a new key. Site apps you then reinstall get a new fingerprint, which the site must list again. Deleting a site and adding it again also changes its package name.
 
 ## Project layout
 

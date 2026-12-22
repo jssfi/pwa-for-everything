@@ -47,4 +47,16 @@
     <string name="no_app_for_link">No app can open this link</string>
     <string name="close">Close</string>
     <string name="help">Long-press an app to add a home screen shortcut or install it as its own app. In an app, press Back on the first page for Reload, Settings and Exit.</string>
+    <string name="passkeys">Passkeys</string>
+    <string name="passkeys_explain">Passkeys only work here if %1$s lists this app in its /.well-known/assetlinks.json file. Send these values to whoever runs the site.</string>
+    <string name="passkeys_shortcut">Home screen shortcut</string>
+    <string name="passkeys_installed">Installed as app, on this device</string>
+    <string name="passkeys_checking">Checking the site…</string>
+    <string name="passkeys_listed">✓ Listed by %1$s</string>
+    <string name="passkeys_not_listed">✗ Not listed by %1$s</string>
+    <string name="passkeys_no_file">✗ Could not read a list from %1$s</string>
+    <string name="passkeys_copy_line">Copy app line</string>
+    <string name="passkeys_copy_json">Copy JSON</string>
+    <string name="passkeys_failed">Could not read the app signing key: %1$s</string>
+    <string name="copied">Copied</string>
 </resources>

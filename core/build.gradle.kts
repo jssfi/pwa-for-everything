@@ -23,6 +23,8 @@ android {
 }
 
 dependencies {
+    // Turns on WebAuthn (passkeys) in WebView. WebView calls the credential APIs itself, so no androidx.credentials.
+    implementation("androidx.webkit:webkit:1.18.0")
     // Polls site notification feeds in the background (SiteFeeds).
     implementation("androidx.work:work-runtime:2.10.1")
 }
