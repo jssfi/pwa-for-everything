@@ -100,6 +100,9 @@ object SiteApkBuilder {
         return signed
     }
 
+    /** The certificate new site apps are signed with. Creates the key if needed. Call off the main thread. */
+    fun certificate(): X509Certificate = signingKey().second
+
     /** The label must fit in the placeholder's space in the manifest string pool. */
     private fun fitLabel(name: String): String {
         var label = name.ifBlank { "App" }
@@ -119,6 +122,7 @@ object SiteApkBuilder {
      * One key per device, created on first use. Generated apps can only be updated with the same key,
      * so it lives in the Android Keystore for as long as this app stays installed.
      */
+    @Synchronized
     private fun signingKey(): Pair<PrivateKey, X509Certificate> {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (!ks.containsAlias(KEY_ALIAS)) {

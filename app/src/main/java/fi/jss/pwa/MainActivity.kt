@@ -80,6 +80,7 @@ class MainActivity : Activity() {
         } else {
             actions += R.string.install_app to { confirmInstall(site) }
         }
+        actions += R.string.passkeys to { Passkeys.show(this, site) }
         actions += R.string.edit to { showEditor(site) }
         actions += R.string.delete to { confirmDelete(site) }
 

@@ -46,6 +46,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import fi.jss.pwa.core.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -236,6 +238,10 @@ class WebAppActivity : Activity() {
             allowContentAccess = true
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = userAgent(wv)
+        }
+        // Passkeys, for sites whose assetlinks.json lists this app. Older WebViews keep WebAuthn off.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+            WebSettingsCompat.setWebAuthenticationSupport(wv.settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
